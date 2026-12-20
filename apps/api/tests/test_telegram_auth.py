@@ -29,3 +29,17 @@ def test_invalid_telegram_signature_is_rejected(monkeypatch):
     with pytest.raises(HTTPException) as error:
         verify_telegram_init_data(signed_init_data("wrong-token"))
     assert error.value.status_code == 401
+
+
+from pydantic import ValidationError
+from apps.api.app.main_config import Settings
+
+
+def test_production_rejects_short_signing_key():
+    with pytest.raises(ValidationError):
+        Settings(app_env="production", secret_key="short")
+
+
+def test_production_accepts_long_unique_signing_key():
+    config = Settings(app_env="production", secret_key="a" * 48)
+    assert config.app_env == "production"
