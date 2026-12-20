@@ -41,3 +41,29 @@ def test_multiple_alerts_are_returned_without_changing_products():
     alerts = build_low_stock_notifications(rows)
     assert [item["product_id"] for item in alerts] == [5, 6]
     assert [row.stock for row in rows] == [1, 0]
+
+
+import pytest
+from pydantic import ValidationError
+
+from apps.api.app.main import ProductCreate, ProductUpdate
+
+
+def test_product_title_is_trimmed():
+    payload = ProductCreate(title="  Game key  ", price="10.00", stock=2)
+    assert payload.title == "Game key"
+
+
+def test_product_title_cannot_be_only_spaces():
+    with pytest.raises(ValidationError):
+        ProductCreate(title="   ", price="10.00", stock=2)
+
+
+def test_product_update_rejects_explicit_null_values():
+    with pytest.raises(ValidationError):
+        ProductUpdate(stock=None)
+
+
+def test_product_update_accepts_partial_payload():
+    payload = ProductUpdate(stock=4)
+    assert payload.model_dump(exclude_unset=True) == {"stock": 4}
