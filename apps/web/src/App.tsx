@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Activity, Bell, Boxes, ChartNoAxesCombined, ChevronRight, LayoutDashboard,
-  Menu, Package, PlugZap, Settings, ShieldCheck, ShoppingBag, Wallet, X, Bot
+  Menu, Package, PlugZap, Settings, ShieldCheck, ShoppingBag, Wallet, X, Bot, Pencil
 } from "lucide-react";
 
 declare global {
@@ -46,6 +46,11 @@ function ProductsPage({ token }: { token: string | null }) {
   const [threshold, setThreshold] = useState("1");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editPrice, setEditPrice] = useState("");
+  const [editThreshold, setEditThreshold] = useState("1");
+  const [editStatus, setEditStatus] = useState("active");
 
   const headers = token ? { Authorization: "Bearer " + token, "Content-Type": "application/json" } : null;
   useEffect(() => {
@@ -93,6 +98,40 @@ function ProductsPage({ token }: { token: string | null }) {
     setProducts(old => old.map(row => row.id === product.id ? updated : row));
   };
 
+  const beginEdit = (product: ProductRow) => {
+    setEditingId(product.id);
+    setEditTitle(product.title);
+    setEditPrice(String(product.price));
+    setEditThreshold(String(product.low_stock_threshold));
+    setEditStatus(product.status);
+    setError("");
+  };
+
+  const saveEdit = async (product: ProductRow, event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!headers) return;
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(API + "/api/products/" + product.id, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ title: editTitle, price: Number(editPrice), low_stock_threshold: Number(editThreshold), status: editStatus })
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.detail || "Не удалось обновить товар");
+      }
+      const updated = await response.json();
+      setProducts(old => old.map(row => row.id === product.id ? updated : row));
+      setEditingId(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Ошибка обновления");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const remove = async (product: ProductRow) => {
     if (!headers || !window.confirm("Удалить товар «" + product.title + "»?")) return;
     const response = await fetch(API + "/api/products/" + product.id, { method: "DELETE", headers });
@@ -119,9 +158,13 @@ function ProductsPage({ token }: { token: string | null }) {
     <article className="panel">
       <div className="paneltitle"><Boxes /><div><b>Мои товары</b><small>{products.length} позиций в локальном каталоге</small></div></div>
       {products.length === 0 ? <div className="empty">Каталог пока пуст<small>Добавь первый товар через форму выше.</small></div> :
-        <div className="product-list">{products.map(product => <div className="product-row" key={product.id}>
+        <div className="product-list">{products.map(product => editingId === product.id ? <form className="product-edit" key={product.id} onSubmit={event => saveEdit(product, event)}>
+          <label>Название<input value={editTitle} onChange={event => setEditTitle(event.target.value)} minLength={2} maxLength={180} required /></label>
+          <div className="product-form-grid"><label>Цена, ₽<input type="number" value={editPrice} onChange={event => setEditPrice(event.target.value)} min="0.01" step="0.01" required /></label><label>Порог остатка<input type="number" value={editThreshold} onChange={event => setEditThreshold(event.target.value)} min="0" max="1000000" required /></label><label>Статус<select value={editStatus} onChange={event => setEditStatus(event.target.value)}><option value="active">Активен</option><option value="draft">Черновик</option></select></label></div>
+          <div className="edit-actions"><button className="cta" type="submit" disabled={loading}>{loading ? "Сохраняю…" : "Сохранить"}</button><button className="outline" type="button" onClick={() => setEditingId(null)}>Отмена</button></div>
+        </form> : <div className="product-row" key={product.id}>
           <div className="product-main"><b>{product.title}</b><small>{product.price.toLocaleString("ru-RU")} ₽ · {product.status === "active" ? "Активен" : "Черновик"}</small><em className={product.low_stock ? "stock-warning" : "stock-ok"}>{product.low_stock ? "Низкий остаток" : "Остаток в норме"} · {product.stock} шт.</em></div>
-          <div className="product-actions"><button onClick={() => changeStock(product, -1)} disabled={product.stock === 0} aria-label="Уменьшить остаток">−</button><button onClick={() => changeStock(product, 1)} aria-label="Увеличить остаток">+</button><button onClick={() => remove(product)} aria-label="Удалить товар">×</button></div>
+          <div className="product-actions"><button onClick={() => changeStock(product, -1)} disabled={product.stock === 0} aria-label="Уменьшить остаток">−</button><button onClick={() => changeStock(product, 1)} aria-label="Увеличить остаток">+</button><button onClick={() => beginEdit(product)} aria-label="Редактировать товар"><Pencil size={13} /></button><button onClick={() => remove(product)} aria-label="Удалить товар">×</button></div>
         </div>)}</div>}
     </article>
     <p className="catalog-note">Каталог хранится в GoodVoog. Он не создаёт и не изменяет объявления на Playerok.</p>
