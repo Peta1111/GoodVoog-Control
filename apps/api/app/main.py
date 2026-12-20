@@ -2,6 +2,8 @@ import hashlib
 import hmac
 import json
 import time
+from decimal import Decimal
+from typing import Literal
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qsl
 
@@ -14,13 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.app.db import get_db
 from apps.api.app.main_config import settings
-from apps.api.app.models import ActivityEvent, AutomationSetting, Seller
+from apps.api.app.models import ActivityEvent, AutomationSetting, Product, Seller
 
 app = FastAPI(title="GoodVoog Control API", version="0.3.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[x.strip() for x in settings.cors_origins.split(",") if x.strip()],
-    allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -58,6 +60,22 @@ class AuthBody(BaseModel):
 
 class ToggleBody(BaseModel):
     enabled: bool
+
+
+class ProductCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=180)
+    price: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    stock: int = Field(ge=0, le=1_000_000)
+    low_stock_threshold: int = Field(default=1, ge=0, le=1_000_000)
+    status: Literal["active", "draft"] = "active"
+
+
+class ProductUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=180)
+    price: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    stock: int | None = Field(default=None, ge=0, le=1_000_000)
+    low_stock_threshold: int | None = Field(default=None, ge=0, le=1_000_000)
+    status: Literal["active", "draft"] | None = None
 
 
 async def write_activity(
@@ -305,3 +323,95 @@ async def activity(
         }
         for event in result.scalars().all()
     ]
+
+
+
+def serialize_product(product: Product) -> dict:
+    return {
+        "id": product.id,
+        "title": product.title,
+        "price": float(product.price),
+        "stock": product.stock,
+        "low_stock_threshold": product.low_stock_threshold,
+        "status": product.status,
+        "low_stock": product.stock <= product.low_stock_threshold,
+        "created_at": product.created_at.isoformat() if product.created_at else None,
+        "updated_at": product.updated_at.isoformat() if product.updated_at else None,
+    }
+
+
+@app.get("/api/products")
+async def list_products(
+    db: AsyncSession = Depends(get_db),
+    seller: Seller = Depends(current_seller),
+):
+    result = await db.execute(
+        select(Product)
+        .where(Product.seller_id == seller.id)
+        .order_by(desc(Product.updated_at), desc(Product.id))
+    )
+    return [serialize_product(product) for product in result.scalars().all()]
+
+
+@app.post("/api/products", status_code=201)
+async def create_product(
+    payload: ProductCreate,
+    db: AsyncSession = Depends(get_db),
+    seller: Seller = Depends(current_seller),
+):
+    product = Product(seller_id=seller.id, **payload.model_dump())
+    db.add(product)
+    await db.flush()
+    await write_activity(
+        db, seller.id, "product", "Товар добавлен", product.title
+    )
+    await db.commit()
+    await db.refresh(product)
+    return serialize_product(product)
+
+
+@app.put("/api/products/{product_id}")
+async def update_product(
+    product_id: int,
+    payload: ProductUpdate,
+    db: AsyncSession = Depends(get_db),
+    seller: Seller = Depends(current_seller),
+):
+    product = await db.scalar(
+        select(Product).where(
+            Product.id == product_id, Product.seller_id == seller.id
+        )
+    )
+    if product is None:
+        raise HTTPException(404, "Product not found")
+    changes = payload.model_dump(exclude_unset=True)
+    for field, value in changes.items():
+        setattr(product, field, value)
+    await write_activity(
+        db, seller.id, "product", "Товар обновлён", product.title
+    )
+    await db.commit()
+    await db.refresh(product)
+    return serialize_product(product)
+
+
+@app.delete("/api/products/{product_id}", status_code=204)
+async def delete_product(
+    product_id: int,
+    db: AsyncSession = Depends(get_db),
+    seller: Seller = Depends(current_seller),
+):
+    product = await db.scalar(
+        select(Product).where(
+            Product.id == product_id, Product.seller_id == seller.id
+        )
+    )
+    if product is None:
+        raise HTTPException(404, "Product not found")
+    title = product.title
+    await db.delete(product)
+    await write_activity(
+        db, seller.id, "product", "Товар удалён", title
+    )
+    await db.commit()
+    return None
