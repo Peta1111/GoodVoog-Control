@@ -50,7 +50,7 @@ def verify_telegram_init_data(init_data: str) -> dict:
         raise HTTPException(401, "Invalid Telegram auth date")
     if not auth_date or abs(time.time() - auth_date) > 86400:
         raise HTTPException(401, "Telegram session expired")
-    data_check_string = "\\n".join(f"{key}={value}" for key, value in sorted(values.items()))
+    data_check_string = "\n".join(f"{key}={value}" for key, value in sorted(values.items()))
     secret_key = hmac.new(b"WebAppData", settings.telegram_bot_token.encode(), hashlib.sha256).digest()
     expected_hash = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected_hash, received_hash):

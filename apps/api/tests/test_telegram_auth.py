@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import time
 from urllib.parse import urlencode
 
 import pytest
@@ -10,7 +11,7 @@ from apps.api.app.main import settings, verify_telegram_init_data
 
 def signed_init_data(token: str, user_id: int = 123456) -> str:
     values = {
-        "auth_date": "1797760000",
+        "auth_date": str(int(time.time())),
         "user": json.dumps({"id": user_id, "first_name": "Test"}, separators=(",", ":")),
     }
     check = "\\n".join(f"{key}={value}" for key, value in sorted(values.items()))
