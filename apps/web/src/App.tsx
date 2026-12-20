@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   Activity, Bell, Boxes, ChartNoAxesCombined, ChevronRight, LayoutDashboard,
   Menu, Package, PlugZap, Settings, ShieldCheck, ShoppingBag, Wallet, X, Bot
@@ -32,6 +32,99 @@ function formatDate(value: string | null) {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+
+type ProductRow = { id: number; title: string; price: number; stock: number; low_stock_threshold: number; status: string; low_stock: boolean };
+
+function ProductsPage({ token }: { token: string | null }) {
+  const [products, setProducts] = useState<ProductRow[]>([]);
+  const [title, setTitle] = useState("");
+  const [price, setPrice] = useState("");
+  const [stock, setStock] = useState("1");
+  const [threshold, setThreshold] = useState("1");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const headers = token ? { Authorization: "Bearer " + token, "Content-Type": "application/json" } : null;
+  useEffect(() => {
+    if (!token) return;
+    fetch(API + "/api/products", { headers: { Authorization: "Bearer " + token } })
+      .then(async response => {
+        if (!response.ok) throw new Error("Не удалось загрузить каталог");
+        setProducts(await response.json());
+      })
+      .catch(() => setError("Не удалось загрузить каталог. Проверь подключение API."));
+  }, [token]);
+
+  const create = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!headers) return;
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(API + "/api/products", {
+        method: "POST", headers,
+        body: JSON.stringify({ title, price: Number(price), stock: Number(stock), low_stock_threshold: Number(threshold), status: "active" })
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.detail || "Не удалось сохранить товар");
+      }
+      const product = await response.json();
+      setProducts(old => [product, ...old]);
+      setTitle(""); setPrice(""); setStock("1"); setThreshold("1");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Ошибка сохранения");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const changeStock = async (product: ProductRow, delta: number) => {
+    if (!headers) return;
+    const next = Math.max(0, product.stock + delta);
+    const response = await fetch(API + "/api/products/" + product.id, {
+      method: "PUT", headers, body: JSON.stringify({ stock: next })
+    });
+    if (!response.ok) { setError("Не удалось изменить остаток"); return; }
+    const updated = await response.json();
+    setProducts(old => old.map(row => row.id === product.id ? updated : row));
+  };
+
+  const remove = async (product: ProductRow) => {
+    if (!headers || !window.confirm("Удалить товар «" + product.title + "»?")) return;
+    const response = await fetch(API + "/api/products/" + product.id, { method: "DELETE", headers });
+    if (!response.ok) { setError("Не удалось удалить товар"); return; }
+    setProducts(old => old.filter(row => row.id !== product.id));
+  };
+
+  if (!token) return <article className="panel catalog-empty"><h2>Каталог товаров</h2><p>Открой Mini App через Telegram, чтобы создать и сохранять товары в своём аккаунте.</p></article>;
+
+  return <div className="catalog">
+    <article className="panel">
+      <div className="paneltitle"><Package /><div><b>Добавить товар</b><small>Локальный каталог GoodVoog — пока без синхронизации с Playerok</small></div></div>
+      <form className="product-form" onSubmit={create}>
+        <label>Название<input value={title} onChange={event => setTitle(event.target.value)} minLength={2} maxLength={180} required placeholder="Например, игровой предмет" /></label>
+        <div className="product-form-grid">
+          <label>Цена, ₽<input type="number" value={price} onChange={event => setPrice(event.target.value)} min="0.01" step="0.01" required /></label>
+          <label>Остаток<input type="number" value={stock} onChange={event => setStock(event.target.value)} min="0" max="1000000" step="1" required /></label>
+          <label>Порог уведомления<input type="number" value={threshold} onChange={event => setThreshold(event.target.value)} min="0" max="1000000" step="1" required /></label>
+        </div>
+        <button className="cta" type="submit" disabled={loading}>{loading ? "Сохраняю…" : "Добавить товар"}</button>
+      </form>
+      {error && <p className="form-error">{error}</p>}
+    </article>
+    <article className="panel">
+      <div className="paneltitle"><Boxes /><div><b>Мои товары</b><small>{products.length} позиций в локальном каталоге</small></div></div>
+      {products.length === 0 ? <div className="empty">Каталог пока пуст<small>Добавь первый товар через форму выше.</small></div> :
+        <div className="product-list">{products.map(product => <div className="product-row" key={product.id}>
+          <div className="product-main"><b>{product.title}</b><small>{product.price.toLocaleString("ru-RU")} ₽ · {product.status === "active" ? "Активен" : "Черновик"}</small><em className={product.low_stock ? "stock-warning" : "stock-ok"}>{product.low_stock ? "Низкий остаток" : "Остаток в норме"} · {product.stock} шт.</em></div>
+          <div className="product-actions"><button onClick={() => changeStock(product, -1)} disabled={product.stock === 0} aria-label="Уменьшить остаток">−</button><button onClick={() => changeStock(product, 1)} aria-label="Увеличить остаток">+</button><button onClick={() => remove(product)} aria-label="Удалить товар">×</button></div>
+        </div>)}</div>}
+    </article>
+    <p className="catalog-note">Каталог хранится в GoodVoog. Он не создаёт и не изменяет объявления на Playerok.</p>
+  </div>;
 }
 
 export default function App() {
@@ -125,7 +218,7 @@ export default function App() {
       <section>
         <div className="intro"><div><small>GOODVOOG CONTROL / WORKSPACE</small><h1>{page === "Обзор" ? "Панель управления" : page}</h1><p>Контроль магазина и настройки автоматизации.</p></div><button className="cta" onClick={() => setPage("Интеграции")}><PlugZap size={16} /> Подключить магазин</button></div>
         <div className="notice"><ShieldCheck /><div><b>{authState}</b><p>{dashboard?.platform_status === "connected" ? "Магазин синхронизирован." : "Playerok пока не подключён. Показатели магазина появятся после подключения подтверждённой интеграции."}</p></div></div>
-        <div className="stats">{stats.map(([title, value, note, Icon]) => <article key={title}><span>{title}<Icon size={17} /></span><strong>{value}</strong><small>{note}</small></article>)}</div>
+        {page === "Товары" ? <ProductsPage token={token} /> : page === "Обзор" || page === "Автоматизация" ? <><div className="stats">{stats.map(([title, value, note, Icon]) => <article key={title}><span>{title}<Icon size={17} /></span><strong>{value}</strong><small>{note}</small></article>)}</div>
         <div className="sect"><div><h2>Автоматизация</h2><p>Сейчас сохраняются только настройки — фоновые действия не выполняются.</p></div><button onClick={() => setPage("Автоматизация")}>Все настройки <ChevronRight size={15} /></button></div>
         <div className="columns">
           <article className="panel"><div className="paneltitle"><Bot /><div><b>Помощники и правила</b><small>Сохранённые параметры</small></div></div>
@@ -139,6 +232,7 @@ export default function App() {
           </article>
           <article className="panel plan"><small>СТАТУС ПРОЕКТА</small><h3>{dashboard ? "Аккаунт авторизован" : "Демонстрационный режим"}</h3><p>Подключение Playerok, синхронизация товаров, платежи и выполнение автоматизаций ещё не активированы.</p><button className="outline" onClick={() => setPage("Настройки")}>Открыть настройки <ChevronRight size={15} /></button></article>
         </div>
+        </> : <article className="panel section-placeholder"><h2>{page}</h2><p>Этот раздел будет подключён к данным аккаунта после завершения интеграции Playerok.</p></article>}
         <footer>GOODVOOG CONTROL <span>v0.3.0 · Integration pending</span></footer>
       </section>
     </main>
