@@ -19,6 +19,7 @@ const nav = [
 
 type Automation = { key: string; title: string; description?: string; enabled: boolean; status?: string };
 type ActivityItem = { id: number; type: string; title: string; detail: string; created_at: string | null };
+type NoticeItem = { id: string; type: string; severity: "warning" | "critical"; title: string; detail: string; product_id: number; created_at: string | null };
 type Dashboard = { stats: { accounts: number; active_lots: number | null; orders_today: number | null; revenue_today: number | null }; platform_status: string };
 
 const initial: Automation[] = [
@@ -135,6 +136,8 @@ export default function App() {
   const [authState, setAuthState] = useState("Демо-режим");
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [notifications, setNotifications] = useState<NoticeItem[]>([]);
+  const [showNotifications, setShowNotifications] = useState(false);
 
   useEffect(() => {
     const web = window.Telegram?.WebApp;
@@ -154,7 +157,7 @@ export default function App() {
         setToken(data.access_token);
         setAuthState("Telegram подключён");
         const headers = { Authorization: "Bearer " + data.access_token };
-        const [automationResponse, dashboardResponse, activityResponse] = await Promise.all([
+        const [automationResponse, dashboardResponse, activityResponse, notificationResponse] = await Promise.all([
           fetch(API + "/api/automations", { headers }),
           fetch(API + "/api/dashboard", { headers }),
           fetch(API + "/api/activity", { headers })
@@ -168,7 +171,7 @@ export default function App() {
           })));
         }
         if (dashboardResponse.ok) setDashboard(await dashboardResponse.json());
-        if (activityResponse.ok) setActivity(await activityResponse.json());
+        if (activityResponse.ok) setActivity(await activityResponse.json());\n        if (notificationResponse.ok) {\n          const notificationData = await notificationResponse.json();\n          setNotifications(notificationData.items || []);\n        }
       })
       .catch(() => setAuthState("Ошибка авторизации"));
   }, []);
@@ -214,7 +217,15 @@ export default function App() {
     </aside>
     {menu && <button className="shade" onClick={() => setMenu(false)} />}
     <main>
-      <header><button className="hamb" onClick={() => setMenu(true)}><Menu /></button>Рабочее пространство　/　{page}<div className="headright"><i />Сервис доступен <Bell size={18} /><b>G</b></div></header>
+      <header><button className="hamb" onClick={() => setMenu(true)}><Menu /></button>Рабочее пространство　/　{page}<div className="headright"><i />Сервис доступен <button className="bell-button" aria-label="Уведомления" onClick={() => setShowNotifications(value => !value)}><Bell size={18} />{notifications.length > 0 && <span>{notifications.length > 99 ? "99+" : notifications.length}</span>}</button><b>G</b></div></header>
+      {showNotifications && <div className="notification-popover">
+        <div className="notification-head"><b>Уведомления</b><button onClick={() => setShowNotifications(false)} aria-label="Закрыть уведомления"><X size={15} /></button></div>
+        {notifications.length ? notifications.map(item => <div className="notification-item" key={item.id}>
+          <i className={item.severity === "critical" ? "critical" : "warning"} />
+          <div><b>{item.title}</b><small>{item.detail}</small></div>
+        </div>) : <div className="notification-empty">Новых уведомлений нет<small>Оповещения формируются по остаткам локального каталога.</small></div>}
+        <small className="notification-source">Источник: локальный каталог GoodVoog</small>
+      </div>}
       <section>
         <div className="intro"><div><small>GOODVOOG CONTROL / WORKSPACE</small><h1>{page === "Обзор" ? "Панель управления" : page}</h1><p>Контроль магазина и настройки автоматизации.</p></div><button className="cta" onClick={() => setPage("Интеграции")}><PlugZap size={16} /> Подключить магазин</button></div>
         <div className="notice"><ShieldCheck /><div><b>{authState}</b><p>{dashboard?.platform_status === "connected" ? "Магазин синхронизирован." : "Playerok пока не подключён. Показатели магазина появятся после подключения подтверждённой интеграции."}</p></div></div>
