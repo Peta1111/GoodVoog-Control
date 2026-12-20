@@ -10,7 +10,7 @@ from urllib.parse import parse_qsl
 import jwt
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import desc, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -69,6 +69,14 @@ class ProductCreate(BaseModel):
     low_stock_threshold: int = Field(default=1, ge=0, le=1_000_000)
     status: Literal["active", "draft"] = "active"
 
+    @field_validator("title")
+    @classmethod
+    def normalize_title(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Название должно содержать минимум 2 символа")
+        return value
+
 
 class ProductUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=2, max_length=180)
@@ -76,6 +84,23 @@ class ProductUpdate(BaseModel):
     stock: int | None = Field(default=None, ge=0, le=1_000_000)
     low_stock_threshold: int | None = Field(default=None, ge=0, le=1_000_000)
     status: Literal["active", "draft"] | None = None
+
+    @model_validator(mode="after")
+    def reject_null_values(self):
+        for field in self.model_fields_set:
+            if getattr(self, field) is None:
+                raise ValueError(f"Поле {field} не может быть null")
+        return self
+
+    @field_validator("title")
+    @classmethod
+    def normalize_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Название должно содержать минимум 2 символа")
+        return value
 
 
 async def write_activity(
@@ -233,6 +258,36 @@ async def dashboard(seller: Seller = Depends(current_seller)):
             "revenue_today": None,
         },
         "data_source": "Playerok is not connected",
+    }
+
+
+@app.get("/api/integrations")
+async def integrations(seller: Seller = Depends(current_seller)):
+    return {
+        "items": [
+            {
+                "key": "playerok",
+                "name": "Playerok",
+                "status": "not_connected",
+                "connected": False,
+                "supported": False,
+                "message": "Нет подтверждённого официального интерфейса для синхронизации. Доступ к аккаунту не запрашивается.",
+                "capabilities": {
+                    "read_listings": False,
+                    "read_orders": False,
+                    "send_messages": False,
+                    "edit_listings": False,
+                },
+            },
+            {
+                "key": "telegram",
+                "name": "Telegram",
+                "status": "authenticated",
+                "connected": True,
+                "supported": True,
+                "message": "Авторизация Mini App активна для текущего сеанса.",
+            },
+        ],
     }
 
 
