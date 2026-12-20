@@ -17,7 +17,7 @@ services:
           name: goodvoog-db
           property: connectionString
       - key: CORS_ORIGINS
-        value: https://goodvoog-web.onrender.com
+        value: https://goodvoog-web-6hru.onrender.com
       - key: TELEGRAM_BOT_TOKEN
         sync: false
   - type: web
@@ -28,7 +28,7 @@ services:
     staticPublishPath: dist
     envVars:
       - key: VITE_API_URL
-        value: https://goodvoog-api.onrender.com
+        value: https://goodvoog-api-6hru.onrender.com
   - type: worker
     name: goodvoog-bot
     runtime: docker
@@ -47,7 +47,7 @@ services:
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: MINI_APP_URL
-        value: https://goodvoog-web.onrender.com
+        value: https://goodvoog-web-6hru.onrender.com
 databases:
   - name: goodvoog-db
     plan: free
