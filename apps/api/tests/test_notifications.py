@@ -67,3 +67,8 @@ def test_product_update_rejects_explicit_null_values():
 def test_product_update_accepts_partial_payload():
     payload = ProductUpdate(stock=4)
     assert payload.model_dump(exclude_unset=True) == {"stock": 4}
+
+
+def test_product_update_rejects_empty_payload():
+    with pytest.raises(ValidationError):
+        ProductUpdate()
