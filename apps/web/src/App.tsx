@@ -222,7 +222,7 @@ export default function App() {
     </aside>
     {menu && <button className="shade" onClick={() => setMenu(false)} />}
     <main>
-      <header><button className="hamb" onClick={() => setMenu(true)}><Menu /></button>Рабочее пространство　/　{page}<div className="headright"><i />Сервис доступен <button className="bell-button" aria-label="Уведомления" onClick={() => setShowNotifications(value => !value)}><Bell size={18} />{notifications.length > 0 && <span>{notifications.length > 99 ? "99+" : notifications.length}</span>}</button><b>G</b></div></header>
+      <header><button className="hamb" onClick={() => setMenu(true)}><Menu /></button>Рабочее пространство　/　{page}<div className="headright"><i />Сервис доступен <button className="bell-button" aria-label="Уведомления" onClick={async () => { if (token) { const response = await fetch(API + "/api/notifications", { headers: { Authorization: "Bearer " + token } }); if (response.ok) { const data = await response.json(); setNotifications(data.items || []); } } setShowNotifications(value => !value); }}><Bell size={18} />{notifications.length > 0 && <span>{notifications.length > 99 ? "99+" : notifications.length}</span>}</button><b>G</b></div></header>
       {showNotifications && <div className="notification-popover">
         <div className="notification-head"><b>Уведомления</b><button onClick={() => setShowNotifications(false)} aria-label="Закрыть уведомления"><X size={15} /></button></div>
         {notifications.length ? notifications.map(item => <div className="notification-item" key={item.id}>
