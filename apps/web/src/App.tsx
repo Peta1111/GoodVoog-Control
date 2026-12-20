@@ -160,7 +160,8 @@ export default function App() {
         const [automationResponse, dashboardResponse, activityResponse, notificationResponse] = await Promise.all([
           fetch(API + "/api/automations", { headers }),
           fetch(API + "/api/dashboard", { headers }),
-          fetch(API + "/api/activity", { headers })
+          fetch(API + "/api/activity", { headers }),
+          fetch(API + "/api/notifications", { headers })
         ]);
         if (automationResponse.ok) {
           const rows: Automation[] = await automationResponse.json();
@@ -171,7 +172,11 @@ export default function App() {
           })));
         }
         if (dashboardResponse.ok) setDashboard(await dashboardResponse.json());
-        if (activityResponse.ok) setActivity(await activityResponse.json());\n        if (notificationResponse.ok) {\n          const notificationData = await notificationResponse.json();\n          setNotifications(notificationData.items || []);\n        }
+        if (activityResponse.ok) setActivity(await activityResponse.json());
+        if (notificationResponse.ok) {
+          const notificationData = await notificationResponse.json();
+          setNotifications(notificationData.items || []);
+        }
       })
       .catch(() => setAuthState("Ошибка авторизации"));
   }, []);
