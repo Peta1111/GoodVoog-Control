@@ -1,0 +1,29 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_DB: goodvoog, POSTGRES_USER: goodvoog, POSTGRES_PASSWORD: goodvoog}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U goodvoog -d goodvoog"], interval: 5s, timeout: 5s, retries: 10}
+  redis:
+    image: redis:7-alpine
+  api:
+    build: {context: ., dockerfile: infra/Dockerfile}
+    env_file: .env
+    environment: {DATABASE_URL: postgresql+asyncpg://goodvoog:goodvoog@db:5432/goodvoog, REDIS_URL: redis://redis:6379/0}
+    ports: ["8000:8000"]
+    depends_on: {db: {condition: service_healthy}, redis: {condition: service_started}}
+  web:
+    image: node:22-alpine
+    working_dir: /web
+    volumes: [./apps/web:/web]
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment: {VITE_API_URL: http://localhost:8000}
+    ports: ["5173:5173"]
+  bot:
+    build: {context: ., dockerfile: infra/Dockerfile}
+    env_file: .env
+    command: ["python", "-m", "apps.bot.main"]
+    profiles: ["bot"]
+    depends_on: [db, redis]
+volumes:
+  postgres_data:
