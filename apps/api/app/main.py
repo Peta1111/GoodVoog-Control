@@ -87,6 +87,8 @@ class ProductUpdate(BaseModel):
 
     @model_validator(mode="after")
     def reject_null_values(self):
+        if not self.model_fields_set:
+            raise ValueError("Нужно передать хотя бы одно поле для обновления")
         for field in self.model_fields_set:
             if getattr(self, field) is None:
                 raise ValueError(f"Поле {field} не может быть null")
