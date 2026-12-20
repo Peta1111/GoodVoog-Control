@@ -248,7 +248,7 @@ async def me(seller: Seller = Depends(current_seller)):
 @app.get("/api/dashboard")
 async def dashboard(seller: Seller = Depends(current_seller)):
     return {
-        "mode": "live",
+        "mode": "setup",
         "platform_status": "not_connected",
         "seller": {"id": seller.id, "name": seller.first_name},
         "stats": {
