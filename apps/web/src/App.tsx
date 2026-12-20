@@ -90,12 +90,17 @@ function ProductsPage({ token }: { token: string | null }) {
   const changeStock = async (product: ProductRow, delta: number) => {
     if (!headers) return;
     const next = Math.max(0, product.stock + delta);
-    const response = await fetch(API + "/api/products/" + product.id, {
-      method: "PUT", headers, body: JSON.stringify({ stock: next })
-    });
-    if (!response.ok) { setError("Не удалось изменить остаток"); return; }
-    const updated = await response.json();
-    setProducts(old => old.map(row => row.id === product.id ? updated : row));
+    setError("");
+    try {
+      const response = await fetch(API + "/api/products/" + product.id, {
+        method: "PUT", headers, body: JSON.stringify({ stock: next })
+      });
+      if (!response.ok) throw new Error("Не удалось изменить остаток");
+      const updated = await response.json();
+      setProducts(old => old.map(row => row.id === product.id ? updated : row));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Ошибка изменения остатка");
+    }
   };
 
   const beginEdit = (product: ProductRow) => {
@@ -134,9 +139,14 @@ function ProductsPage({ token }: { token: string | null }) {
 
   const remove = async (product: ProductRow) => {
     if (!headers || !window.confirm("Удалить товар «" + product.title + "»?")) return;
-    const response = await fetch(API + "/api/products/" + product.id, { method: "DELETE", headers });
-    if (!response.ok) { setError("Не удалось удалить товар"); return; }
-    setProducts(old => old.filter(row => row.id !== product.id));
+    setError("");
+    try {
+      const response = await fetch(API + "/api/products/" + product.id, { method: "DELETE", headers });
+      if (!response.ok) throw new Error("Не удалось удалить товар");
+      setProducts(old => old.filter(row => row.id !== product.id));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Ошибка удаления");
+    }
   };
 
   if (!token) return <article className="panel catalog-empty"><h2>Каталог товаров</h2><p>Открой Mini App через Telegram, чтобы создать и сохранять товары в своём аккаунте.</p></article>;
