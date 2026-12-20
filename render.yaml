@@ -20,8 +20,9 @@ services:
         value: https://goodvoog-web.onrender.com
       - key: TELEGRAM_BOT_TOKEN
         sync: false
-  - type: static
+  - type: web
     name: goodvoog-web
+    runtime: static
     rootDir: apps/web
     buildCommand: npm install && npm run build
     staticPublishPath: dist
