@@ -128,6 +128,43 @@ function ProductsPage({ token }: { token: string | null }) {
   </div>;
 }
 
+function IntegrationsPage({ token }: { token: string | null }) {
+  const [items, setItems] = useState<Array<{ key: string; name: string; status: string; connected: boolean; supported: boolean; message: string }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!token) { setLoading(false); return; }
+    fetch(API + "/api/integrations", { headers: { Authorization: "Bearer " + token } })
+      .then(async response => {
+        if (!response.ok) throw new Error("Не удалось получить статусы интеграций");
+        const data = await response.json();
+        setItems(data.items || []);
+      })
+      .catch(() => setError("Не удалось загрузить статусы интеграций. Проверь API."))
+      .finally(() => setLoading(false));
+  }, [token]);
+
+  if (!token) return <article className="panel section-placeholder"><h2>Интеграции</h2><p>Открой Mini App через Telegram для загрузки статусов подключений.</p></article>;
+
+  return <div className="integration-list">
+    <article className="panel">
+      <div className="paneltitle"><PlugZap /><div><b>Подключения</b><small>Проверенные статусы без фиктивной синхронизации</small></div></div>
+      {loading ? <div className="empty">Загружаем статусы…</div> : error ? <p className="form-error">{error}</p> : items.map(item => <div className="integration-row" key={item.key}>
+        <div className="integration-mark">{item.key === "playerok" ? "P" : "T"}</div>
+        <div className="integration-copy"><b>{item.name}</b><small>{item.message}</small></div>
+        <span className={item.connected ? "integration-state connected" : "integration-state pending"}>{item.connected ? "Подключён" : "Не подключён"}</span>
+      </div>)}
+    </article>
+    <article className="panel integration-warning">
+      <b>Почему Playerok отключён?</b>
+      <p>Пока не подтверждён официальный или явно разрешённый интерфейс синхронизации. GoodVoog не запрашивает пароль Playerok, cookies или доступ к браузерной сессии.</p>
+      <p>До появления безопасного способа подключения каталог товаров остаётся внутренним каталогом GoodVoog. Он не меняет объявления на площадке.</p>
+    </article>
+  </div>;
+}
+
+
 export default function App() {
   const [page, setPage] = useState("Обзор");
   const [menu, setMenu] = useState(false);
@@ -138,6 +175,11 @@ export default function App() {
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [notifications, setNotifications] = useState<NoticeItem[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [apiStatus, setApiStatus] = useState("Проверяем API…");
+
+  useEffect(() => {
+    fetch(API + "/health").then(response => { if (!response.ok) throw new Error("API unavailable"); setApiStatus("API доступен"); }).catch(() => setApiStatus("API недоступен"));
+  }, []);
 
   useEffect(() => {
     const web = window.Telegram?.WebApp;
@@ -222,7 +264,7 @@ export default function App() {
     </aside>
     {menu && <button className="shade" onClick={() => setMenu(false)} />}
     <main>
-      <header><button className="hamb" onClick={() => setMenu(true)}><Menu /></button>Рабочее пространство　/　{page}<div className="headright"><i />Сервис доступен <button className="bell-button" aria-label="Уведомления" onClick={async () => { if (token) { const response = await fetch(API + "/api/notifications", { headers: { Authorization: "Bearer " + token } }); if (response.ok) { const data = await response.json(); setNotifications(data.items || []); } } setShowNotifications(value => !value); }}><Bell size={18} />{notifications.length > 0 && <span>{notifications.length > 99 ? "99+" : notifications.length}</span>}</button><b>G</b></div></header>
+      <header><button className="hamb" onClick={() => setMenu(true)}><Menu /></button>Рабочее пространство　/　{page}<div className="headright"><i className={apiStatus === "API доступен" ? "online" : "offline"} />{apiStatus} <button className="bell-button" aria-label="Уведомления" onClick={async () => { if (token) { const response = await fetch(API + "/api/notifications", { headers: { Authorization: "Bearer " + token } }); if (response.ok) { const data = await response.json(); setNotifications(data.items || []); } } setShowNotifications(value => !value); }}><Bell size={18} />{notifications.length > 0 && <span>{notifications.length > 99 ? "99+" : notifications.length}</span>}</button><b>G</b></div></header>
       {showNotifications && <div className="notification-popover">
         <div className="notification-head"><b>Уведомления</b><button onClick={() => setShowNotifications(false)} aria-label="Закрыть уведомления"><X size={15} /></button></div>
         {notifications.length ? notifications.map(item => <div className="notification-item" key={item.id}>
@@ -234,7 +276,7 @@ export default function App() {
       <section>
         <div className="intro"><div><small>GOODVOOG CONTROL / WORKSPACE</small><h1>{page === "Обзор" ? "Панель управления" : page}</h1><p>Контроль магазина и настройки автоматизации.</p></div><button className="cta" onClick={() => setPage("Интеграции")}><PlugZap size={16} /> Подключить магазин</button></div>
         <div className="notice"><ShieldCheck /><div><b>{authState}</b><p>{dashboard?.platform_status === "connected" ? "Магазин синхронизирован." : "Playerok пока не подключён. Показатели магазина появятся после подключения подтверждённой интеграции."}</p></div></div>
-        {page === "Товары" ? <ProductsPage token={token} /> : page === "Обзор" || page === "Автоматизация" ? <><div className="stats">{stats.map(([title, value, note, Icon]) => <article key={title}><span>{title}<Icon size={17} /></span><strong>{value}</strong><small>{note}</small></article>)}</div>
+        {page === "Товары" ? <ProductsPage token={token} /> : page === "Интеграции" ? <IntegrationsPage token={token} /> : page === "Обзор" || page === "Автоматизация" ? <><div className="stats">{stats.map(([title, value, note, Icon]) => <article key={title}><span>{title}<Icon size={17} /></span><strong>{value}</strong><small>{note}</small></article>)}</div>
         <div className="sect"><div><h2>Автоматизация</h2><p>Сейчас сохраняются только настройки — фоновые действия не выполняются.</p></div><button onClick={() => setPage("Автоматизация")}>Все настройки <ChevronRight size={15} /></button></div>
         <div className="columns">
           <article className="panel"><div className="paneltitle"><Bot /><div><b>Помощники и правила</b><small>Сохранённые параметры</small></div></div>
