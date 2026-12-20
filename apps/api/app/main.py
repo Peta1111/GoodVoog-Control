@@ -326,6 +326,44 @@ async def activity(
 
 
 
+
+def build_low_stock_notifications(products: list[Product]) -> list[dict]:
+    alerts = []
+    for product in products:
+        if product.status != "active" or product.stock > product.low_stock_threshold:
+            continue
+        alerts.append({
+            "id": f"low-stock-{product.id}",
+            "type": "low_stock",
+            "severity": "critical" if product.stock == 0 else "warning",
+            "title": "Товар закончился" if product.stock == 0 else "Низкий остаток",
+            "detail": f"{product.title}: осталось {product.stock} шт. (порог: {product.low_stock_threshold}).",
+            "product_id": product.id,
+            "created_at": product.updated_at.isoformat() if product.updated_at else None,
+        })
+    return alerts
+
+
+@app.get("/api/notifications")
+async def notifications(
+    db: AsyncSession = Depends(get_db),
+    seller: Seller = Depends(current_seller),
+):
+    result = await db.execute(
+        select(Product)
+        .where(
+            Product.seller_id == seller.id,
+            Product.status == "active",
+            Product.stock <= Product.low_stock_threshold,
+        )
+        .order_by(Product.stock.asc(), Product.updated_at.desc())
+        .limit(100)
+    )
+    alerts = build_low_stock_notifications(list(result.scalars().all()))
+    return {"items": alerts, "unread_count": len(alerts), "source": "local_catalog"}
+
+
+
 def serialize_product(product: Product) -> dict:
     return {
         "id": product.id,
